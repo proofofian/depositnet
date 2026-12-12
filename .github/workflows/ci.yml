@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
+
+      - uses: foundry-rs/foundry-toolchain@v1.9.2
+        with:
+          version: v1.10.1
+
+      - name: Build contracts
+        working-directory: contracts/treasury-deposit-tokens
+        run: forge build
+
+      - name: Test contracts
+        working-directory: contracts/treasury-deposit-tokens
+        run: forge test
+
+      - name: Check script syntax
+        run: for f in scripts/*.sh; do bash -n "$f" && echo "ok $f"; done
+
+      - name: Check genesis permissions
+        run: |
+          python3 - <<'PY'
+          import json
+          g = json.load(open("genesis/depositnet.json"))
+          c = g["config"]
+          assert c["chainId"] == 77001, c["chainId"]
+          central_bank = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266".lower()
+          for key in ("txAllowListConfig", "contractDeployerAllowListConfig"):
+              assert key in c, f"{key} missing"
+              admins = [a.lower() for a in c[key].get("adminAddresses", [])]
+              assert admins == [central_bank], f"{key} admins: {admins}"
+              print(f"ok {key}: central bank is the only admin")
+          print("ok chainId 77001")
+          PY

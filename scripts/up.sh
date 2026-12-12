@@ -23,6 +23,6 @@ got=$(cast chain-id --rpc-url "$RPC" 2>&1) || die "chain-id query failed"
 W=(); for i in 0 1 2 3 4 5 6 7 8 9; do W+=(--mnemonics "$MNEMONIC_FILE" --mnemonic-indexes "$i"); done
 cd "$DEMO_DIR"
 run up-demo forge script script/Demo.s.sol --rpc-url "$RPC" --broadcast "${W[@]}" --sender "$(addr CENTRAL_BANK)" \
-  | sed -n '/^\[up-demo/p;/== Logs ==/,/^=====/p' | grep -v '^====='
+  | sed -n '/^\[up-demo/p;/== Logs ==/,/^=====/p' | grep -vE '^(=====|## )'
 [ "${PIPESTATUS[0]}" = 0 ] || die "demo failed"
 echo "up: $CHAIN is running at $RPC with the demo deployed"

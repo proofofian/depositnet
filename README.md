@@ -124,6 +124,28 @@ The demo ran unchanged on depositnet and printed exactly the same results as on 
 | Large payment, held for the controller's approval | Pending, then executed; Supplier A $32,500 |
 | Sweep above $200,000 to Acme's reserve account | Treasury $200,000; Acme reserve $10,000 |
 
+## What a web version could look like
+
+These are concept mockups of a members console and a block explorer
+for depositnet. The repo has no web front end. Roles, error texts,
+balances and contract addresses come from the runs above. Block
+numbers other than 57 and the screen layout are illustrative.
+
+Members console: who may transact and deploy, read from the two
+allowlists, and the central bank changing an address's access.
+
+<img src="docs/ui-members.png" alt="Concept mockup: depositnet members console listing each institution's transact and deploy roles" width="820">
+
+Refused by the chain: an unknown sender turned away by the node, and
+a member without deploy rights whose contract creation fails.
+
+<img src="docs/ui-refused.png" alt="Concept mockup: two refusals with the exact node errors, an outsider transfer and a blocked contract deployment" width="820">
+
+Interbank settlement: the three legs of Acme's $7,500 payment to a
+supplier at another bank, and the balances after the demo.
+
+<img src="docs/ui-settlement.png" alt="Concept mockup: a $7,500 payment settled in three legs, burn USDA, move WRSV, mint USDB, with final balances" width="820">
+
 ## Design choices
 
 - **Permissions at genesis.** Both allowlists are active from the first block, so there is never a moment when the chain is open.

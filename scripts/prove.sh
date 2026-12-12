@@ -81,6 +81,9 @@ expect_revert prove-e7 "" OBSEND OFFICER_1 "suspend(address)" "$OP"
 expect_role CENTRAL_BANK "$OP" 2
 echo "-- e8. MemberOnboarding's own role"
 expect_role MemberOnboarding "$OB" 3
+echo "-- e9. OFFICER_1 suspends OFFICER_2 (officers cannot suspend each other)"
+expect_revert prove-e9 "OfficerCannotBeSuspended(address)" OBSEND OFFICER_1 "suspend(address)" "$(addr OFFICER_2)"
+expect_role OFFICER_2 "$(addr OFFICER_2)" 1
 
 echo "== d. readAllowList roles (0 none, 1 enabled, 2 admin, 3 manager)"
 printf '%-17s %-42s %s %s\n' role address tx deploy

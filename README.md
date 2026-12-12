@@ -156,14 +156,15 @@ What `prove.sh` showed on the running chain:
 | e6. Officer 2 suspends Bank C | Bank C role 0, its transfer refused again |
 | e7. Officer 1 suspends the central bank | Refused by the chain ("execution reverted", with no reason attached); central bank still role 2 |
 | e8. The contract's own role | 3 (manager) |
+| e9. Officer 1 suspends Officer 2 | Reverts: OfficerCannotBeSuspended; Officer 2 still role 1 |
 
-The reverts in e2, e4 and e7 were caught when cast estimated gas, so nothing was sent. The contract has 14 unit tests in `onboarding/test/`, using a stand-in allowlist that follows the same manager rule.
+The reverts in e2, e4, e7 and e9 were caught when cast estimated gas, so nothing was sent. The contract has 15 unit tests in `onboarding/test/`, using a stand-in allowlist that follows the same manager rule.
 
 Limits:
 
 - Officers and the threshold are fixed when the contract is deployed. To change them, the central bank deploys a new contract, gives it the Manager role and removes the role from the old one.
 - Proposals do not expire. An old proposal can still be approved later; the final approval checks again that the address still has no role.
-- One officer can suspend a member. This is deliberate: letting someone in takes two people, cutting off a bad actor should not wait for a second. It also means one officer can cut off a member by mistake, and getting them back in takes a new proposal and two approvals.
+- One officer can suspend an ordinary member, but not another officer. This is deliberate: letting someone in takes two people, cutting off a bad actor should not wait for a second. It also means one officer can cut off a member by mistake, and getting them back in takes a new proposal and two approvals. Officers are removed only by the central bank, which can call setNone directly as admin.
 - The contract only manages the tx allowlist. A new member cannot deploy contracts unless the central bank adds it to the deployer allowlist.
 
 ## What the treasury demo showed

@@ -194,6 +194,13 @@ contract MemberOnboardingTest is Test {
         assertEq(allowList.readAllowList(bankC), 0);
     }
 
+    function test_OfficerCannotSuspendAnotherOfficer() public {
+        vm.prank(officer1);
+        vm.expectRevert(abi.encodeWithSelector(MemberOnboarding.OfficerCannotBeSuspended.selector, officer2));
+        onboarding.suspend(officer2);
+        assertEq(allowList.readAllowList(officer2), 1);
+    }
+
     function test_SuspendingTheAdminIsRefused() public {
         vm.prank(officer1);
         vm.expectRevert(abi.encodeWithSelector(MockAllowList.CannotModifyAllowList.selector, address(onboarding), 2, 0));

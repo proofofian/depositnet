@@ -23,6 +23,7 @@ interface IAllowList {
 ///         Adding a member needs `threshold` approvals; suspending needs one.
 ///         That asymmetry is deliberate: letting someone in should take two
 ///         people, stopping a bad actor should not have to wait for a second.
+///         Officers themselves cannot be suspended through this contract.
 ///
 ///         Officers and the threshold are fixed when the contract is deployed.
 ///         To change them, the central bank deploys a new contract, gives it the
@@ -65,6 +66,7 @@ contract MemberOnboarding {
     error UnknownProposal(uint256 id);
     error AlreadyApproved(uint256 id, address officer);
     error AlreadyExecuted(uint256 id);
+    error OfficerCannotBeSuspended(address member);
 
     modifier onlyOfficer() {
         if (!isOfficer[msg.sender]) revert NotOfficer(msg.sender);
@@ -126,9 +128,13 @@ contract MemberOnboarding {
     }
 
     /// @notice Remove `member` from the transaction allowlist right away. One
-    ///         officer is enough. The chain itself refuses this for an admin or
-    ///         a manager, so officers cannot lock out the central bank.
+    ///         officer is enough. An officer cannot be suspended here, so one
+    ///         officer cannot shut out the others; officers are removed only by
+    ///         the central bank, which can call setNone directly as admin. The
+    ///         chain itself refuses this for an admin or a manager, so officers
+    ///         cannot lock out the central bank either.
     function suspend(address member) external onlyOfficer {
+        if (isOfficer[member]) revert OfficerCannotBeSuspended(member);
         emit MemberSuspended(member, msg.sender);
         TX_ALLOW_LIST.setNone(member);
     }

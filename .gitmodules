@@ -1,0 +1,4 @@
+[submodule "contracts/treasury-deposit-tokens"]
+	path = contracts/treasury-deposit-tokens
+	url = https://github.com/proofofian/treasury-deposit-tokens
+	branch = main

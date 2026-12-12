@@ -36,12 +36,58 @@ expect ok prove-c2 "status" cast send "$OP" --value 1ether --rpc-url "$RPC" $(si
 expect ok prove-c3 "status" cast send "$TX_ALLOWLIST" "setNone(address)" "$OUT" --rpc-url "$RPC" $(signer CENTRAL_BANK)
 expect refused prove-c4 "$SHOW" cast send "$OP" --value 1ether --rpc-url "$RPC" $(signer OUTSIDER)
 
+OB=$(cat "$ONBOARDING_ADDR_FILE" 2>/dev/null); [ -n "$OB" ] || die "no MemberOnboarding address; run scripts/up.sh"
+BC=$(addr BANK_C)
+txrole(){ cast call "$TX_ALLOWLIST" "readAllowList(address)(uint256)" "$1" --rpc-url "$RPC" 2>&1 | filt; }
+expect_role(){ # LABEL ADDRESS WANTED-ROLE
+  local got; got=$(txrole "$2")
+  if [ "$got" = "$3" ]; then echo "  $1 tx role $got, as expected"; else echo "  -> UNEXPECTED: $1 tx role $got, wanted $3"; fail=1; fi
+}
+expect_revert(){ # NAME ERROR-SIGNATURE cmd...   (empty signature: any revert)
+  local n=$1 sig=$2; shift 2
+  run "$n" "$@" | grep -iE "rc=|revert"; local rc=${PIPESTATUS[0]}
+  local data; data=$(grep -oE 'data: "0x[0-9a-fA-F]*"' "$LOGDIR/$n.log" | head -1 | grep -oE '0x[0-9a-fA-F]*')
+  if [ $rc = 0 ] || [ $rc = 2 ] || ! grep -qi 'revert' "$LOGDIR/$n.log"; then echo "  -> UNEXPECTED (wanted a revert)"; fail=1
+  elif [ -z "$sig" ]; then echo "  -> REVERTED as expected"
+  elif [ "${data:0:10}" = "$(cast sig "$sig")" ]; then
+    echo "  -> REVERTED as expected: ${sig%%(*}($(cast decode-error --sig "$sig" "$data" 2>&1 | filt | paste -sd, -))"
+  else echo "  -> UNEXPECTED revert (wanted $sig)"; fail=1; fi
+}
+OBSEND(){ local who=$1; shift; cast send "$OB" "$@" --rpc-url "$RPC" $(signer "$who"); }
+
+echo "== e. two-officer onboarding (MemberOnboarding $OB)"
+echo "-- e1. BANK_C sends 1 DEP"
+expect refused prove-e1 "$SHOW" cast send "$OP" --value 1ether --rpc-url "$RPC" $(signer BANK_C)
+echo "-- e2. MAKER proposes BANK_C"
+expect_revert prove-e2 "NotOfficer(address)" OBSEND MAKER "propose(address)" "$BC"
+echo "-- e3. OFFICER_1 proposes BANK_C"
+ID=$(cast call "$OB" "proposalCount()(uint256)" --rpc-url "$RPC" 2>&1 | filt)
+expect ok prove-e3 "status" OBSEND OFFICER_1 "propose(address)" "$BC"
+echo "  proposal $ID approvals: $(cast call "$OB" "proposal(uint256)(address,uint256,bool)" "$ID" --rpc-url "$RPC" 2>&1 | filt | sed -n 2p) of $(cast call "$OB" "threshold()(uint256)" --rpc-url "$RPC" 2>&1 | filt)"
+expect_role BANK_C "$BC" 0
+expect refused prove-e3-transfer "$SHOW" cast send "$OP" --value 1ether --rpc-url "$RPC" $(signer BANK_C)
+echo "-- e4. OFFICER_1 approves its own proposal again"
+expect_revert prove-e4 "AlreadyApproved(uint256,address)" OBSEND OFFICER_1 "approve(uint256)" "$ID"
+echo "-- e5. OFFICER_2 approves"
+expect ok prove-e5 "status" OBSEND OFFICER_2 "approve(uint256)" "$ID"
+expect_role BANK_C "$BC" 1
+expect ok prove-e5-transfer "status" cast send "$OP" --value 1ether --rpc-url "$RPC" $(signer BANK_C)
+echo "-- e6. OFFICER_2 suspends BANK_C"
+expect ok prove-e6 "status" OBSEND OFFICER_2 "suspend(address)" "$BC"
+expect_role BANK_C "$BC" 0
+expect refused prove-e6-transfer "$SHOW" cast send "$OP" --value 1ether --rpc-url "$RPC" $(signer BANK_C)
+echo "-- e7. OFFICER_1 suspends CENTRAL_BANK (a manager may not touch an admin)"
+expect_revert prove-e7 "" OBSEND OFFICER_1 "suspend(address)" "$OP"
+expect_role CENTRAL_BANK "$OP" 2
+echo "-- e8. MemberOnboarding's own role"
+expect_role MemberOnboarding "$OB" 3
+
 echo "== d. readAllowList roles (0 none, 1 enabled, 2 admin, 3 manager)"
-printf '%-13s %-42s %s %s\n' role address tx deploy
-for r in "${ROLES[@]}" VM_OWNER; do
-  a=$([ "$r" = VM_OWNER ] && echo "$VM_OWNER" || addr "$r")
-  t=$(cast call "$TX_ALLOWLIST" "readAllowList(address)(uint256)" "$a" --rpc-url "$RPC" 2>&1 | filt)
+printf '%-17s %-42s %s %s\n' role address tx deploy
+for r in "${ROLES[@]}" VM_OWNER MemberOnboarding; do
+  case $r in VM_OWNER) a=$VM_OWNER;; MemberOnboarding) a=$OB;; *) a=$(addr "$r");; esac
+  t=$(txrole "$a")
   d=$(cast call "$DEPLOYER_ALLOWLIST" "readAllowList(address)(uint256)" "$a" --rpc-url "$RPC" 2>&1 | filt)
-  printf '%-13s %-42s %s  %s\n' "$r" "$a" "$t" "$d"
+  printf '%-17s %-42s %s  %s\n' "$r" "$a" "$t" "$d"
 done
 [ $fail = 0 ] && echo "prove: all outcomes as expected" || die "prove: unexpected outcome(s) above"

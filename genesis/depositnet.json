@@ -42,7 +42,9 @@
         "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
         "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
         "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
-        "0x8db97C7cEcE249c2b98bDC0226Cc4C2A57BF52FC"
+        "0x8db97C7cEcE249c2b98bDC0226Cc4C2A57BF52FC",
+        "0x71bE63f3384f5fb98995898A86B02Fb2426c5788",
+        "0xFABB0ac9d68B0B445fB7357272Ff202C5651694a"
       ]
     },
     "contractDeployerAllowListConfig": {
@@ -127,6 +129,15 @@
       "balance": "0x3635c9adc5dea00000"
     },
     "bcd4042de499d14e55001ccbb24a551f3b954096": {
+      "balance": "0x3635c9adc5dea00000"
+    },
+    "71be63f3384f5fb98995898a86b02fb2426c5788": {
+      "balance": "0x3635c9adc5dea00000"
+    },
+    "fabb0ac9d68b0b445fb7357272ff202c5651694a": {
+      "balance": "0x3635c9adc5dea00000"
+    },
+    "1cbd3b2770909d4e10f157cabc84c7264073c9ec": {
       "balance": "0x3635c9adc5dea00000"
     }
   },

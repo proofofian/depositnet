@@ -6,7 +6,10 @@ CHAIN=depositnet
 CHAIN_ID=77001
 GENESIS="$ROOT/genesis/depositnet.json"
 DEMO_DIR="$ROOT/contracts/treasury-deposit-tokens"
+ONBOARDING_DIR="$ROOT/onboarding"
 LOGDIR=${DEPOSITNET_LOGDIR:-$HOME/scratch/depositnet}
+# Written by up.sh after it deploys MemberOnboarding.
+ONBOARDING_ADDR_FILE="$LOGDIR/onboarding-address.txt"
 # Anvil's default test mnemonic (public test keys, local chains only), kept in a
 # mode-600 file outside the repo and recreated from Anvil itself when missing.
 MNEMONIC_FILE=${DEPOSITNET_MNEMONIC_FILE:-$HOME/.config/depositnet/anvil-default.mnemonic}
@@ -17,8 +20,9 @@ DEPLOYER_ALLOWLIST=0x0200000000000000000000000000000000000000
 export PATH="$HOME/.foundry/bin:$HOME/.local/bin:$PATH"
 mkdir -p "$LOGDIR"
 
-# Demo roles = Anvil mnemonic indexes 0-9 (as in script/Demo.s.sol); outsider = index 10.
-ROLES=(CENTRAL_BANK BANK_A BANK_B OPERATOR ACME_ADMIN MAKER CHECKER SUPPLIER_A SUPPLIER_B ACME_RESERVE OUTSIDER)
+# Demo roles = Anvil mnemonic indexes 0-9 (as in script/Demo.s.sol); outsider = 10;
+# onboarding officers = 11 and 12; BANK_C (a bank waiting to join) = 13.
+ROLES=(CENTRAL_BANK BANK_A BANK_B OPERATOR ACME_ADMIN MAKER CHECKER SUPPLIER_A SUPPLIER_B ACME_RESERVE OUTSIDER OFFICER_1 OFFICER_2 BANK_C)
 idx(){ local i; for i in "${!ROLES[@]}"; do [ "${ROLES[$i]}" = "$1" ] && { echo "$i"; return; }; done; return 1; }
 
 # Every avalanche/forge/cast output goes to a log; only filtered lines are shown.

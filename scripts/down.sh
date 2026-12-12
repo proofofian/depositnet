@@ -5,7 +5,11 @@
 source "$(dirname "$0")/common.sh"
 CLUSTER="$CHAIN-local-node-local-network"
 CLUSTER_DIR="$HOME/.avalanche-cli/local/$CLUSTER"
-run down-stop avalanche network stop --skip-update-check || die "network stop failed"
+if ! run down-stop avalanche network stop --skip-update-check; then
+  # Nothing to stop is fine (down.sh run on a clean machine); any other error is not.
+  grep -q 'network is not running' "$LOGDIR/down-stop.log" || die "network stop failed"
+  echo "(network was not running)"
+fi
 # The L1's validator node is a separate local cluster that network stop/clean
 # and blockchain delete leave behind; without this the next deploy prompts.
 if [ -e "$CLUSTER_DIR" ]; then
@@ -15,6 +19,7 @@ run down-clean avalanche network clean --skip-update-check || die "network clean
 if avalanche blockchain list --skip-update-check 2>/dev/null | grep -qw "$CHAIN"; then
   run down-delete avalanche blockchain delete "$CHAIN" --skip-update-check || die "blockchain delete failed"
 fi
+rm -f "$ONBOARDING_ADDR_FILE"
 sleep 2
 left=$(pgrep -x avalanchego || true); [ -z "$left" ] || die "avalanchego still running: $left"
 ports=$(ss -ltn 2>/dev/null | awk '{print $4}' | grep -E ':96(5[0-9]|6[0-9])$' || true)

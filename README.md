@@ -63,7 +63,7 @@ Both checks happen in the chain, not in a wallet or an API in front of it. When 
 
 ## Who can do what
 
-The roles are the treasury demo's accounts, Anvil's default test accounts 0 to 9, plus one outsider at index 10. Roles: 0 none, 1 enabled, 2 admin.
+The roles are the treasury demo's accounts, Anvil's default test accounts 0 to 9, plus an outsider at index 10, two onboarding officers at 11 and 12, Bank C (a bank waiting to join) at 13, and the onboarding contract. Roles: 0 none, 1 enabled, 2 admin, 3 manager.
 
 | Account | Address | Tx allowlist | Deployer allowlist |
 |---|---|:---:|:---:|
@@ -79,8 +79,12 @@ The roles are the treasury demo's accounts, Anvil's default test accounts 0 to 9
 | Acme reserve | 0xa0Ee...9720 | 1 | 0 |
 | Outsider | 0xBcd4...4096 | 0 | 0 |
 | Validator manager owner | 0x8db9...52FC | 1 | 0 |
+| Onboarding officer 1 | 0x71bE...5788 | 1 | 0 |
+| Onboarding officer 2 | 0xFABB...694a | 1 | 0 |
+| Bank C (waiting to join) | 0x1CBd...C9Ec | 0 | 0 |
+| MemberOnboarding contract | 0x8A79...C318 | 3 | 0 |
 
-The central bank is the only admin of both lists, so it alone can add or remove institutions. The four deployers are the accounts the unchanged demo deploys contracts from.
+The central bank is the only admin of both lists, and it alone can change admins, managers and deployers. Ordinary members of the tx allowlist can also be added and suspended through the [two-officer onboarding](#two-officer-onboarding) contract. The four deployers are the accounts the unchanged demo deploys contracts from.
 
 ## Try it locally
 
@@ -92,11 +96,11 @@ You need Linux or WSL, git, [Avalanche-CLI](https://github.com/ava-labs/avalanch
     ./scripts/prove.sh
     ./scripts/down.sh
 
-`up.sh` creates the L1 from `genesis/depositnet.json`, deploys it to a local network and runs the treasury demo on it. `prove.sh` runs the permission checks below and exits non-zero if any result differs from the expected one. `down.sh` stops everything and confirms that no node process, port or leftover node folder remains. One full cycle takes about three minutes.
+`up.sh` creates the L1 from `genesis/depositnet.json`, deploys it to a local network, runs the treasury demo on it, then deploys the onboarding contract and gives it the Manager role. `prove.sh` runs the permission checks below and exits non-zero if any result differs from the expected one. `down.sh` stops everything and confirms that no node process, port or leftover node folder remains. One full cycle takes three to four minutes.
 
 The demo signs with Anvil's default test mnemonic, which is public and only for local chains. On its first run `up.sh` copies it from Anvil's startup output into `~/.config/depositnet/anvil-default.mnemonic` (mode 600, outside the repo) and never prints it. Command output goes to log files under `~/scratch/depositnet/`, and what the scripts show is filtered to hide keys.
 
-CI builds and tests the contracts, checks every script with `bash -n` and validates the permissions in `genesis/depositnet.json`; it does not start an Avalanche network, and the chain itself runs locally only.
+CI builds and tests the treasury contracts and the onboarding contract, checks every script with `bash -n` and validates the permissions in `genesis/depositnet.json`; it does not start an Avalanche network, and the chain itself runs locally only.
 
 ## What prove.sh showed
 
@@ -110,7 +114,57 @@ CI builds and tests the contracts, checks every script with `bash -n` and valida
 | Central bank removes the outsider again | Succeeds, and the outsider's next transfer is refused |
 | Read every account's role from both precompiles | Matches the table above |
 
-Three complete rebuilds from scratch with these scripts gave the same results.
+Every rebuild from scratch with these scripts has given the same results.
+
+## Two-officer onboarding
+
+The central bank can change the tx allowlist directly, but banks want two people to sign off before a new institution gets in. [`MemberOnboarding`](onboarding/src/MemberOnboarding.sol) does that. `up.sh` deploys it with two officers and a threshold of 2, and the central bank gives it the tx allowlist's Manager role.
+
+Subnet-EVM limits a manager to moving an address between none and enabled (`CanModify` in `precompile/allowlist/role.go`, v0.8.0). So the contract can let ordinary members in and out, but it can never create, change or remove an admin or another manager. The central bank keeps final control.
+
+```mermaid
+sequenceDiagram
+    participant O1 as Officer 1
+    participant O2 as Officer 2
+    participant MO as MemberOnboarding (manager)
+    participant TX as Tx allowlist
+    participant BC as Bank C
+    BC->>TX: send 1 DEP
+    TX-->>BC: refused, not on the list
+    O1->>MO: propose(Bank C)
+    MO->>TX: readAllowList(Bank C)
+    TX-->>MO: 0, so Bank C may be proposed
+    Note over MO: 1 of 2 approvals, nothing changes yet
+    O2->>MO: approve(id)
+    MO->>TX: setEnabled(Bank C)
+    BC->>TX: send 1 DEP
+    TX-->>BC: accepted
+    O2->>MO: suspend(Bank C)
+    MO->>TX: setNone(Bank C)
+    Note over BC: refused again
+```
+
+What `prove.sh` showed on the running chain:
+
+| Check | Result |
+|---|---|
+| e1. Bank C sends 1 DEP | Refused: cannot issue transaction from non-allow listed address |
+| e2. Acme treasurer proposes Bank C | Reverts: NotOfficer |
+| e3. Officer 1 proposes Bank C | 1 of 2 approvals. Bank C still role 0, its transfer refused |
+| e4. Officer 1 approves its own proposal again | Reverts: AlreadyApproved |
+| e5. Officer 2 approves | Bank C role 1, its transfer succeeds |
+| e6. Officer 2 suspends Bank C | Bank C role 0, its transfer refused again |
+| e7. Officer 1 suspends the central bank | Refused by the chain ("execution reverted", with no reason attached); central bank still role 2 |
+| e8. The contract's own role | 3 (manager) |
+
+The reverts in e2, e4 and e7 were caught when cast estimated gas, so nothing was sent. The contract has 14 unit tests in `onboarding/test/`, using a stand-in allowlist that follows the same manager rule.
+
+Limits:
+
+- Officers and the threshold are fixed when the contract is deployed. To change them, the central bank deploys a new contract, gives it the Manager role and removes the role from the old one.
+- Proposals do not expire. An old proposal can still be approved later; the final approval checks again that the address still has no role.
+- One officer can suspend a member. This is deliberate: letting someone in takes two people, cutting off a bad actor should not wait for a second. It also means one officer can cut off a member by mistake, and getting them back in takes a new proposal and two approvals.
+- The contract only manages the tx allowlist. A new member cannot deploy contracts unless the central bank adds it to the deployer allowlist.
 
 ## What the treasury demo showed
 
@@ -129,7 +183,11 @@ The demo ran unchanged on depositnet and printed exactly the same results as on 
 These are concept mockups of a members console and a block explorer
 for depositnet. The repo has no web front end. Roles, error texts,
 balances and contract addresses come from the runs above. Block
-numbers other than 57 and the screen layout are illustrative.
+numbers and the screen layout are illustrative: block 57 for the
+forced deploy was real before the onboarding contract was added, and
+it is now block 59 because `up.sh` sends two more transactions first.
+The screens predate the onboarding contract, so they show the central
+bank changing access directly.
 
 Members console: who may transact and deploy, read from the two
 allowlists, and the central bank changing an address's access.

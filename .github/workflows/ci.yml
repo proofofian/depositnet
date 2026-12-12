@@ -28,8 +28,16 @@ jobs:
         working-directory: contracts/treasury-deposit-tokens
         run: forge test
 
+      - name: Build onboarding contract
+        working-directory: onboarding
+        run: forge build
+
+      - name: Test onboarding contract
+        working-directory: onboarding
+        run: forge test
+
       - name: Check script syntax
-        run: for f in scripts/*.sh; do bash -n "$f" && echo "ok $f"; done
+        run: for f in scripts/*.sh; do bash -n "$f"; echo "ok $f"; done
 
       - name: Check genesis permissions
         run: |
@@ -44,5 +52,16 @@ jobs:
               admins = [a.lower() for a in c[key].get("adminAddresses", [])]
               assert admins == [central_bank], f"{key} admins: {admins}"
               print(f"ok {key}: central bank is the only admin")
+          officers = ["0x71bE63f3384f5fb98995898A86B02Fb2426c5788", "0xFABB0ac9d68B0B445fB7357272Ff202C5651694a"]
+          bank_c = "0x1CBd3b2770909D4e10f157cABC84C7264073C9Ec".lower()
+          tx_enabled = [a.lower() for a in c["txAllowListConfig"].get("enabledAddresses", [])]
+          for o in officers:
+              assert o.lower() in tx_enabled, f"officer {o} not tx-enabled"
+          print("ok both officers are tx-enabled")
+          for key in ("txAllowListConfig", "contractDeployerAllowListConfig"):
+              listed = [a.lower() for role in ("adminAddresses", "managerAddresses", "enabledAddresses")
+                        for a in c[key].get(role, [])]
+              assert bank_c not in listed, f"BANK_C is on {key}"
+          print("ok BANK_C is on neither allowlist")
           print("ok chainId 77001")
           PY

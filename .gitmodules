@@ -2,3 +2,6 @@
 	path = contracts/treasury-deposit-tokens
 	url = https://github.com/proofofian/treasury-deposit-tokens
 	branch = main
+[submodule "onboarding/lib/forge-std"]
+	path = onboarding/lib/forge-std
+	url = https://github.com/foundry-rs/forge-std

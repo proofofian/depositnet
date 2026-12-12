@@ -25,4 +25,22 @@ cd "$DEMO_DIR"
 run up-demo forge script script/Demo.s.sol --rpc-url "$RPC" --broadcast "${W[@]}" --sender "$(addr CENTRAL_BANK)" \
   | sed -n '/^\[up-demo/p;/== Logs ==/,/^=====/p' | grep -vE '^(=====|## )'
 [ "${PIPESTATUS[0]}" = 0 ] || die "demo failed"
-echo "up: $CHAIN is running at $RPC with the demo deployed"
+
+# Two-officer onboarding: the central bank deploys MemberOnboarding and gives it
+# the tx allowlist's Manager role. Precompile calls go through cast, because
+# forge's local simulation has no Subnet-EVM precompiles.
+cd "$ONBOARDING_DIR"
+run up-onboarding-deploy forge create src/MemberOnboarding.sol:MemberOnboarding --rpc-url "$RPC" --broadcast \
+  $(signer CENTRAL_BANK) --constructor-args "[$(addr OFFICER_1),$(addr OFFICER_2)]" 2 | grep -E 'rc=|Deployed to'
+[ "${PIPESTATUS[0]}" = 0 ] || die "onboarding deploy failed"
+OB=$(grep -oE 'Deployed to: 0x[0-9a-fA-F]{40}' "$LOGDIR/up-onboarding-deploy.log" | grep -oE '0x[0-9a-fA-F]{40}')
+[ -n "$OB" ] || die "no onboarding contract address"
+echo "$OB" > "$ONBOARDING_ADDR_FILE"
+run up-onboarding-manager cast send "$TX_ALLOWLIST" "setManager(address)" "$OB" --rpc-url "$RPC" $(signer CENTRAL_BANK) \
+  | grep -E 'rc=|^status'
+[ "${PIPESTATUS[0]}" = 0 ] || die "setManager failed"
+grep -qE '^status +1' "$LOGDIR/up-onboarding-manager.log" || die "setManager did not succeed"
+role=$(cast call "$TX_ALLOWLIST" "readAllowList(address)(uint256)" "$OB" --rpc-url "$RPC" 2>&1 | filt)
+[ "$role" = 3 ] || die "onboarding contract role is $role, expected 3 (manager)"
+echo "MemberOnboarding: $OB, tx allowlist role $role (manager)"
+echo "up: $CHAIN is running at $RPC with the demo and MemberOnboarding deployed"

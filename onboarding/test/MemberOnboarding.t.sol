@@ -194,6 +194,18 @@ contract MemberOnboardingTest is Test {
         assertEq(allowList.readAllowList(bankC), 0);
     }
 
+    function test_SuspendingANonMemberReverts() public {
+        // bankC has role 0: it was never let in, so there is nothing to suspend
+        // and no MemberSuspended event may be emitted for it.
+        vm.prank(officer1);
+        vm.expectRevert(abi.encodeWithSelector(MemberOnboarding.NotMember.selector, bankC));
+        onboarding.suspend(bankC);
+        vm.prank(officer1);
+        vm.expectRevert(abi.encodeWithSelector(MemberOnboarding.NotMember.selector, address(0)));
+        onboarding.suspend(address(0));
+        assertEq(allowList.readAllowList(bankC), 0);
+    }
+
     function test_OfficerCannotSuspendAnotherOfficer() public {
         vm.prank(officer1);
         vm.expectRevert(abi.encodeWithSelector(MemberOnboarding.OfficerCannotBeSuspended.selector, officer2));

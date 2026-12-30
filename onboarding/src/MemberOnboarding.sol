@@ -67,6 +67,7 @@ contract MemberOnboarding {
     error AlreadyApproved(uint256 id, address officer);
     error AlreadyExecuted(uint256 id);
     error OfficerCannotBeSuspended(address member);
+    error NotMember(address member);
 
     modifier onlyOfficer() {
         if (!isOfficer[msg.sender]) revert NotOfficer(msg.sender);
@@ -135,6 +136,11 @@ contract MemberOnboarding {
     ///         cannot lock out the central bank either.
     function suspend(address member) external onlyOfficer {
         if (isOfficer[member]) revert OfficerCannotBeSuspended(member);
+        // Only an address that is actually on the list can be suspended. Without
+        // this, suspending a non-member (or the zero address) would succeed and
+        // emit MemberSuspended for someone who was never let in. An admin or a
+        // manager still passes this check and is refused by the chain itself.
+        if (TX_ALLOW_LIST.readAllowList(member) == ROLE_NONE) revert NotMember(member);
         emit MemberSuspended(member, msg.sender);
         TX_ALLOW_LIST.setNone(member);
     }
